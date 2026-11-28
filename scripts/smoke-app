@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+swift build
+bin_dir=$(swift build --show-bin-path)
+suite="com.ryanwersal.argus.smoke.$(uuidgen)"
+trap 'defaults delete "$suite" >/dev/null 2>&1 || true' EXIT
+
+"$bin_dir/Argus" --smoke configure "$suite"
+"$bin_dir/Argus" --smoke relaunch "$suite"
