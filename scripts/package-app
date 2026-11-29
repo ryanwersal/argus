@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+if [ "$#" -ne 1 ]; then
+    printf 'Usage: %s version\n' "$0" >&2
+    exit 2
+fi
+
+mkdir -p "$PWD/.build"
+staging=$(mktemp -d "$PWD/.build/package.XXXXXXXX")
+trap 'rm -rf "$staging"' EXIT
+app="$staging/Argus.app"
+./scripts/build-app "$1" "$app"
+codesign --verify --strict "$app"
+archive="$PWD/.build/Argus-$1-$(uname -m).zip"
+ditto -c -k --keepParent "$app" "$staging/Argus.zip"
+checksum=$(shasum -a 256 "$staging/Argus.zip")
+mv -f "$staging/Argus.zip" "$archive"
+printf '%s  %s\n' "${checksum%% *}" "$archive"

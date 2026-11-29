@@ -1,11 +1,30 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+if [ "$#" -gt 2 ]; then
+    printf 'Usage: %s [version [app-path]]\n' "$0" >&2
+    exit 2
+fi
+if [ "$#" -ge 1 ]; then
+    case "$1" in
+        ''|*[!0-9.]*)
+            printf 'Version must be three dot-separated integers.\n' >&2
+            exit 2
+            ;;
+    esac
+    if ! printf '%s\n' "$1" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        printf 'Version must be three dot-separated integers.\n' >&2
+        exit 2
+    fi
+fi
 swift build -c release
 bin_dir=$(swift build -c release --show-bin-path)
-app="$PWD/.build/Argus.app"
+app="${2:-$PWD/.build/Argus.app}"
 mkdir -p "$app/Contents/MacOS"
 cp "$bin_dir/Argus" "$app/Contents/MacOS/Argus"
 cp scripts/Info.plist "$app/Contents/Info.plist"
+if [ "$#" -ge 1 ]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $1" "$app/Contents/Info.plist"
+fi
 codesign --force --sign - "$app"
 printf '%s\n' "$app"

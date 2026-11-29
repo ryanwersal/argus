@@ -21,6 +21,17 @@ open -n .build/Argus.app
 
 The build script creates an ad hoc signed app bundle for local use.
 
+## Package a versioned build
+
+Run `./scripts/package-app VERSION` on the target Mac with the approved
+three-component version number. It sets the app's short version before signing
+and produces `.build/Argus-VERSION-ARCH.zip` containing `Argus.app`. The script
+prints the archive's SHA-256. The app is ad hoc signed and has no notarization.
+
+Packaging runs on explicit invocation. After an authorized upload, download the
+published archive and verify its SHA-256 before handing off the version, download
+URL, and verified checksum for the separately maintained Homebrew cask.
+
 ## Verify
 
 ```sh
