@@ -28,9 +28,27 @@ three-component version number. It sets the app's short version before signing
 and produces `.build/Argus-VERSION-ARCH.zip` containing `Argus.app`. The script
 prints the archive's SHA-256. The app is ad hoc signed and has no notarization.
 
-Packaging runs on explicit invocation. After an authorized upload, download the
-published archive and verify its SHA-256 before handing off the version, download
-URL, and verified checksum for the separately maintained Homebrew cask.
+## Publish a release
+
+After the accepted source lands on `main`, an authorized maintainer creates and
+pushes a new version tag pointing to the exact accepted commit. Use `v0.1.0` for
+the initial release.
+
+```sh
+git tag v0.1.0 <accepted-commit-sha>
+git push <github-remote> refs/tags/v0.1.0
+```
+
+The release workflow checks that the tagged commit belongs to `main`, runs the
+unit tests, and packages an Apple silicon archive. It publishes with GitHub
+Actions' repository token and verifies the public download against the build
+checksum. Branch pushes do not start a release. An existing release or draft
+blocks creation. If an upload leaves a draft, inspect it before removing it
+and retrying. If publication succeeds and download verification fails, verify
+the existing download against the SHA-256 in the release notes.
+
+Use the verified version, download URL, and SHA-256 from the workflow summary
+for the separately maintained Homebrew cask.
 
 ## Verify
 

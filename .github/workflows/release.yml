@@ -1,0 +1,85 @@
+name: Release Argus
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'ryanwersal/argus' && github.event.created
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release source
+        id: source
+        run: |
+          tag=$GITHUB_REF_NAME
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a version tag such as v0.1.0." >&2
+            exit 1
+          fi
+          commit=$(git rev-parse HEAD)
+          test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$commit"
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - name: Test and package
+        id: package
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+        run: |
+          swift test
+          test "$(uname -m)" = arm64
+          ./scripts/package-app "$VERSION"
+          archive=".build/Argus-$VERSION-arm64.zip"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          sha256=$(shasum -a 256 "$archive" | cut -d ' ' -f 1)
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          refs=$(git ls-remote --exit-code origin "$GITHUB_REF" "$GITHUB_REF^{}")
+          tagged_commit=$(printf '%s\n' "$refs" | tail -n 1 | cut -f 1)
+          test "$tagged_commit" = "$(git rev-parse HEAD)"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$existing"; then
+            echo "A release or draft already exists for $tag." >&2
+            exit 1
+          fi
+          gh release create "$tag" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Argus ${tag#v}" \
+            --notes "Source: $(git rev-parse HEAD). SHA-256: $SHA256."
+      - name: Verify public download
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/${ARCHIVE##*/}"
+          download=$(mktemp)
+          trap 'rm -f "$download"' EXIT
+          curl -q --fail --location --silent --show-error --retry 5 "$url" -o "$download"
+          printf '%s  %s\n' "$SHA256" "$download" | shasum -a 256 --check
+          printf 'Version: %s\n\nDownload: %s\n\nSHA-256: `%s`\n' \
+            "$version" "$url" "$SHA256" >> "$GITHUB_STEP_SUMMARY"
